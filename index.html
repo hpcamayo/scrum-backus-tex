@@ -208,7 +208,7 @@
       encargado: addForm.encargado.value.trim(),
       details: addForm.details.value.trim(),
       status: 'todo',
-      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      createdAt: firebase.firestore.Timestamp.now()
     };
     await tasksCol.add(doc);
     addForm.reset();
@@ -322,42 +322,49 @@
     await tasksCol.doc(id).set(data, {merge:true});
   }
 
-  // Suscripción en tiempo real (orden por creación)
-  tasksCol.orderBy('createdAt','asc').onSnapshot(()=> render());
+let lastSnap = null;
 
-  async function render(){
-    clearColumns();
-    const snap = await tasksCol.orderBy('createdAt','asc').get();
-    snap.forEach(doc=>{
-      const t = doc.data();
-      if (t.status === 'archived'){
-        const li = el('li',{className:'archive-item'});
-        const head = el('div',{className:'archive-head'});
-        const left = el('div');
-        const title = el('div',{className:'title'}); title.textContent = t.title || '(Sin título)';
-        const meta = el('div',{className:'archive-meta'});
-        const comp = t.completionDate ? t.completionDate + ' • ' : '';
-        meta.textContent = `${comp}${t.priority ? 'Prioridad: '+t.priority : ''}`;
-        const tags = el('div',{className:'tags'});
-        if (t.encargado){ const tg = el('span',{className:'tag'}); tg.textContent = `Encargado: ${t.encargado}`; tags.appendChild(tg); }
-        left.append(title, meta, tags);
-        head.appendChild(left);
-        if (isAdmin){
-          const del = el('button',{className:'btn-delete', text:'Eliminar'});
-          del.onclick = ()=> tasksCol.doc(doc.id).delete();
-          head.appendChild(del);
-        }
-        const det = el('div',{className:'details'}); det.textContent = t.details || '';
-        li.append(head, det);
-        archiveList.appendChild(li);
-      } else {
-        renderTask(doc.id, t);
+// Suscripción en tiempo real (orden por creación) usando el snapshot para pintar directamente
+tasksCol.orderBy('createdAt','asc')
+  .onSnapshot({ includeMetadataChanges: true }, (snap) => {
+    lastSnap = snap;
+    renderFromSnapshot(snap);
+  });
+
+function renderFromSnapshot(snap){
+  clearColumns();
+  snap.forEach(doc=>{
+    const t = doc.data();
+    if (t.status === 'archived'){
+      const li = el('li',{className:'archive-item'});
+      const head = el('div',{className:'archive-head'});
+      const left = el('div');
+      const title = el('div',{className:'title'}); title.textContent = t.title || '(Sin título)';
+      const meta = el('div',{className:'archive-meta'});
+      const comp = t.completionDate ? t.completionDate + ' • ' : '';
+      meta.textContent = `${comp}${t.priority ? 'Prioridad: '+t.priority : ''}`;
+      const tags = el('div',{className:'tags'});
+      if (t.encargado){ const tg = el('span',{className:'tag'}); tg.textContent = `Encargado: ${t.encargado}`; tags.appendChild(tg); }
+      left.append(title, meta, tags);
+      head.appendChild(left);
+      if (isAdmin){
+        const del = el('button',{className:'btn-delete', text:'Eliminar'});
+        del.onclick = ()=> tasksCol.doc(doc.id).delete();
+        head.appendChild(del);
       }
-    });
-  }
+      const det = el('div',{className:'details'}); det.textContent = t.details || '';
+      li.append(head, det);
+      archiveList.appendChild(li);
+    } else {
+      renderTask(doc.id, t);
+    }
+  });
+}
 
-  // Primera carga
-  render();
+// Shim para las rutas que aún llaman render() (p.ej. cancelar edición)
+function render(){ if (lastSnap) renderFromSnapshot(lastSnap); }
+
+  
   </script>
 
   <!--
