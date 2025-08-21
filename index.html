@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tablero de Tareas</title>
+  <style>
+    :root{--bg:#f5f7fb;--card:#fff;--ink:#222;--muted:#596273;--brand:#3f51b5;--ok:#4caf50;--warn:#ff9800;--err:#f44336;--steel:#607d8b}
+    *{box-sizing:border-box}
+    body{font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;margin:0;background:var(--bg);color:var(--ink)}
+    header{display:flex;align-items:center;gap:.75rem;padding:1rem;background:var(--card);position:sticky;top:0;z-index:10;box-shadow:0 1px 0 rgba(0,0,0,.06)}
+    header h1{font-size:1.1rem;margin:0;}
+    #auth{margin-left:auto;display:flex;gap:.5rem;align-items:center}
+    #auth input{padding:.5rem;border:1px solid #dbe0ea;border-radius:6px}
+    #auth button{padding:.5rem .75rem;border:0;border-radius:6px;background:var(--brand);color:#fff;cursor:pointer}
+    #board{display:flex;gap:1rem;padding:1rem}
+    .column{background:var(--card);flex:1;border-radius:8px;padding:.5rem;box-shadow:0 2px 6px rgba(0,0,0,.06);min-height:200px}
+    .column h2{margin:.25rem 0 0;font:600 1rem/1.2 ui-sans-serif;text-align:center;color:var(--muted)}
+    .task{position:relative;background:#fff;border-left:6px solid;margin:.5rem 0;padding:.5rem .5rem .5rem .5rem;border-radius:6px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+    .low{border-color:var(--ok)}.medium{border-color:var(--warn)}.high{border-color:var(--err)}
+    .task .title{font-weight:700}
+    .meta{font-size:.8rem;color:var(--muted)}
+    .tags{margin-top:.25rem;display:flex;gap:.25rem;flex-wrap:wrap}
+    .tag{display:inline-flex;align-items:center;font-size:.75rem;background:#eef2ff;color:#27326b;border:1px solid #dbe0ff;border-radius:999px;padding:.1rem .5rem}
+    .details{margin-top:.35rem;font-size:.9rem;color:#333;white-space:pre-wrap}
+    .buttons{margin-top:.5rem;display:flex;gap:.25rem;flex-wrap:wrap}
+    button{padding:.45rem .6rem;font-size:.85rem;border:none;border-radius:6px;cursor:pointer}
+    .btn-move{background:#2196f3;color:#fff}
+    .btn-back{background:var(--steel);color:#fff}
+    .btn-archive{background:#9e9e9e;color:#fff}
+    .btn-delete{background:#e91e63;color:#fff}
+    .btn-edit{position:absolute;top:6px;right:6px;background:#ffeb3b;color:#333;font-size:.7rem;padding:.2rem .45rem}
+    .edit input,.edit textarea,.edit select{width:100%;margin:.35rem 0;padding:.4rem;font-size:.95rem;border:1px solid #dbe0ea;border-radius:6px}
+    .edit .buttons button{flex:1}
+    #formWrap{display:none;padding:1rem}
+    form#addForm{display:grid;grid-template-columns:1.2fr repeat(3, .6fr) auto;gap:.5rem;background:var(--card);padding:1rem;border-radius:10px;box-shadow:0 2px 6px rgba(0,0,0,.06)}
+    #addForm textarea{grid-column:1/-1;height:70px;resize:vertical}
+    #addForm button[type=submit]{grid-column:1/-1;background:var(--brand);color:#fff;font-size:1rem;padding:.75rem;border-radius:8px}
+    #io{display:flex;gap:.5rem;align-items:center}
+    #completed{padding:0 1rem 1.25rem}
+    #completed h2{text-align:center;color:var(--muted)}
+    .archive-list{list-style:none;padding:0;margin:0;display:grid;gap:.4rem}
+    .archive-item{background:#fff;border-left:4px solid var(--steel);border-radius:6px;padding:.5rem;display:grid;gap:.25rem}
+    .archive-head{display:flex;justify-content:space-between;gap:.5rem;align-items:center}
+    .archive-meta{font-size:.8rem;color:var(--muted)}
+    .hidden{display:none !important}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Tablero de Tareas</h1>
+    <div id="auth">
+      <!-- Public reads. Admin must iniciar sesión para editar. -->
+      <input id="email" type="email" placeholder="admin@tu-dominio.com" />
+      <button id="loginBtn" title="Iniciar sesión como admin">Iniciar sesión</button>
+      <button id="logoutBtn" class="hidden">Cerrar sesión</button>
+      <span id="roleBadge" class="tag hidden">Solo lectura</span>
+    </div>
+  </header>
+
+  <section id="formWrap">
+    <form id="addForm">
+      <input type="text" id="title" placeholder="Nueva tarea..." required />
+      <select id="priority">
+        <option value="low">Baja</option>
+        <option value="medium">Media</option>
+        <option value="high">Alta</option>
+      </select>
+      <input type="date" id="date" />
+      <input type="text" id="encargado" placeholder="Encargado (tag)" />
+      <div id="io">
+        <button type="button" id="exportBtn" title="Exportar JSON">Exportar</button>
+        <input type="file" id="importFile" accept="application/json" hidden />
+        <button type="button" id="importBtn" title="Importar JSON">Importar</button>
+      </div>
+      <textarea id="details" placeholder="Detalles de la tarea..."></textarea>
+      <button type="submit">Agregar tarea</button>
+    </form>
+  </section>
+
+  <main id="board">
+    <div class="column" data-status="todo"><h2>Por hacer</h2></div>
+    <div class="column" data-status="inprogress"><h2>En progreso</h2></div>
+    <div class="column" data-status="done"><h2>Hecho</h2></div>
+  </main>
+
+  <section id="completed">
+    <h2>Archivo</h2>
+    <ul class="archive-list"></ul>
+  </section>
+
+  <!-- Firebase SDKs -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+
+  <script>
+  // === 1) CONFIGURACIÓN FIREBASE ===
+  // CREA un proyecto en https://console.firebase.google.com y reemplaza con tus valores:
+  const firebaseConfig = {
+  apiKey: "AIzaSyDTMyz_CgTqTJ9yjk3oyIPowhFPcY5l-VQ",
+  authDomain: "scrum-backus.firebaseapp.com",
+  projectId: "scrum-backus",
+  storageBucket: "scrum-backus.firebasestorage.app",
+  messagingSenderId: "53282959670",
+  appId: "1:53282959670:web:09a685e4ff39cac6048397",
+  measurementId: "G-XN2RY8KGQQ"
+  };
+  const ADMIN_EMAIL = "hp.camayo@gmail.com"; // <-- Cambia esto
+
+  firebase.initializeApp(firebaseConfig);
+  const auth = firebase.auth();
+  const db = firebase.firestore();
+
+  // === 2) ESTADO DE SESIÓN / ROL ===
+  const emailInput = document.getElementById('email');
+  const loginBtn = document.getElementById('loginBtn');
+  const logoutBtn = document.getElementById('logoutBtn');
+  const roleBadge = document.getElementById('roleBadge');
+  const formWrap = document.getElementById('formWrap');
+
+  let isAdmin = false;
+
+  auth.onAuthStateChanged(user => {
+    isAdmin = !!user && user.email === ADMIN_EMAIL;
+    emailInput.value = user?.email || "";
+    loginBtn.classList.toggle('hidden', !!user);
+    logoutBtn.classList.toggle('hidden', !user);
+    roleBadge.textContent = isAdmin ? 'Admin' : 'Solo lectura';
+    roleBadge.classList.remove('hidden');
+    formWrap.style.display = isAdmin ? 'block' : 'none';
+  });
+
+  loginBtn.onclick = async () => {
+    const email = emailInput.value.trim();
+    if (!email) return alert('Ingresa el correo del admin.');
+    try {
+      // Password-less: envía enlace mágico
+      await auth.sendSignInLinkToEmail(email, {
+        url: location.origin + location.pathname,
+        handleCodeInApp: true
+      });
+      window.localStorage.setItem('emailForSignIn', email);
+      alert('Te enviamos un enlace de acceso a tu correo.');
+    } catch (e) {
+      console.error(e); alert(e.message);
+    }
+  };
+
+  // Completar sign-in con enlace mágico si aplica
+  (async function completeMagicLink(){
+    try{
+      if (auth.isSignInWithEmailLink(window.location.href)){
+        let email = window.localStorage.getItem('emailForSignIn');
+        if (!email){ email = prompt('Confirma tu correo para iniciar sesión'); }
+        await auth.signInWithEmailLink(email, window.location.href);
+        window.localStorage.removeItem('emailForSignIn');
+      }
+    }catch(e){ console.warn(e); }
+  })();
+
+  logoutBtn.onclick = () => auth.signOut();
+
+  // === 3) CRUD en Firestore (con reglas que restringen escritura al admin) ===
+  const tasksCol = db.collection('tasks');
+
+  // Exportar / Importar
+  const exportBtn = document.getElementById('exportBtn');
+  const importBtn = document.getElementById('importBtn');
+  const importFile = document.getElementById('importFile');
+
+  exportBtn.onclick = async () => {
+    const snap = await tasksCol.get();
+    const data = snap.docs.map(d => ({ id:d.id, ...d.data() }));
+    const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'tareas.json'; a.click();
+    URL.revokeObjectURL(url);
+  };
+  importBtn.onclick = ()=> importFile.click();
+  importFile.onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    if (!isAdmin) return alert('Solo el admin puede importar.');
+    const text = await file.text();
+    try{
+      const arr = JSON.parse(text);
+      const batch = db.batch();
+      arr.forEach(item=>{
+        const ref = item.id ? tasksCol.doc(item.id) : tasksCol.doc();
+        const {id, ...rest} = item;
+        batch.set(ref, rest, {merge:true});
+      });
+      await batch.commit();
+    }catch(e){ alert('JSON inválido'); }
+  };
+
+  // Agregar tarea (solo admin)
+  const addForm = document.getElementById('addForm');
+  addForm.addEventListener('submit', async (e)=>{
+    e.preventDefault();
+    if (!isAdmin) return alert('Solo el admin puede agregar o modificar tareas.');
+    const dateVal = addForm.date.value || new Date().toISOString().slice(0,10);
+    const doc = {
+      title: addForm.title.value.trim(),
+      priority: addForm.priority.value,
+      date: dateVal,
+      encargado: addForm.encargado.value.trim(),
+      details: addForm.details.value.trim(),
+      status: 'todo',
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    };
+    await tasksCol.add(doc);
+    addForm.reset();
+  });
+
+  // Renderizado en tiempo real
+  const boardCols = {
+    todo: document.querySelector('.column[data-status="todo"]'),
+    inprogress: document.querySelector('.column[data-status="inprogress"]'),
+    done: document.querySelector('.column[data-status="done"]')
+  };
+  const archiveList = document.querySelector('.archive-list');
+
+  function clearColumns(){
+    for (const key of Object.keys(boardCols)){
+      const col = boardCols[key];
+      col.innerHTML = `<h2>${col.querySelector('h2')?.textContent || col.dataset.status}</h2>`;
+    }
+    archiveList.innerHTML = '';
+  }
+
+  function el(tag, opts={}){
+    const n = document.createElement(tag);
+    if (opts.className) n.className = opts.className;
+    if (opts.text) n.textContent = opts.text;
+    if (opts.html) n.innerHTML = opts.html; // use responsibly
+    return n;
+  }
+
+  function renderTask(id, t){
+    const card = el('div', {className:`task ${t.priority}`});
+
+    const title = el('div', {className:'title'}); title.textContent = t.title || '(Sin título)';
+    const meta = el('div', {className:'meta'});
+    const created = t.date || '';
+    const completed = t.completionDate ? ` | Completado: ${t.completionDate}` : '';
+    meta.textContent = `Creado: ${created}${completed}`;
+
+    const tags = el('div', {className:'tags'});
+    if (t.encargado){ const tg = el('span', {className:'tag'}); tg.textContent = `Encargado: ${t.encargado}`; tags.appendChild(tg); }
+    const pr = el('span', {className:'tag'}); pr.textContent = `Prioridad: ${t.priority}`; tags.appendChild(pr);
+
+    const details = el('div', {className:'details'}); details.textContent = t.details || '';
+
+    card.appendChild(title);
+    card.appendChild(meta);
+    card.appendChild(tags);
+    card.appendChild(details);
+
+    const btns = el('div', {className:'buttons'});
+
+    if (isAdmin){
+      // Editar inline
+      const editBtn = el('button', {className:'btn-edit', text:'Editar'});
+      editBtn.onclick = ()=> enterEditMode();
+      card.appendChild(editBtn);
+
+      // Backwards
+      if (t.status === 'inprogress' || t.status === 'done'){
+        const backStatus = {inprogress:'todo', done:'inprogress'}[t.status];
+        const backBtn = el('button', {className:'btn-back', text: backStatus==='todo'?'Por hacer':'Retroceder'});
+        backBtn.onclick = ()=> updateTask(id, { status: backStatus, ...(backStatus!=='done'? {completionDate: firebase.firestore.FieldValue.delete()} : {}) });
+        btns.appendChild(backBtn);
+      }
+      // Forward
+      if (t.status === 'todo' || t.status === 'inprogress'){
+        const next = {todo:'inprogress', inprogress:'done'}[t.status];
+        const fwdBtn = el('button', {className:'btn-move', text: t.status==='inprogress' ? 'Completar' : 'Avanzar'});
+        fwdBtn.onclick = ()=> updateTask(id, { status: next, ...(next==='done'? {completionDate: new Date().toISOString().slice(0,16).replace('T',' ')} : {}) });
+        btns.appendChild(fwdBtn);
+      }
+      // Archive
+      if (t.status === 'done'){
+        const a = el('button', {className:'btn-archive', text:'Archivar'});
+        a.onclick = ()=> updateTask(id, { status:'archived' });
+        btns.appendChild(a);
+      }
+      // Delete
+      const del = el('button', {className:'btn-delete', text:'Eliminar'});
+      del.onclick = ()=> tasksCol.doc(id).delete();
+      btns.appendChild(del);
+    }
+
+    if (btns.children.length) card.appendChild(btns);
+
+    const col = boardCols[t.status];
+    if (col) col.appendChild(card);
+
+    function enterEditMode(){
+      card.classList.add('edit');
+      card.innerHTML = '';
+      const ti = el('input'); ti.value = t.title || '';
+      const de = el('textarea'); de.value = t.details || '';
+      const en = el('input'); en.value = t.encargado || ''; en.placeholder = 'Encargado';
+      const pr = el('select');
+      pr.innerHTML = `<option value="low">Baja</option><option value="medium">Media</option><option value="high">Alta</option>`;
+      pr.value = t.priority || 'low';
+      card.append(ti,de,en,pr);
+      const row = el('div',{className:'buttons'});
+      const save = el('button',{text:'Guardar', className:'btn-move'});
+      const cancel = el('button',{text:'Cancelar', className:'btn-back'});
+      save.onclick = ()=> updateTask(id, { title: ti.value.trim(), details: de.value.trim(), encargado: en.value.trim(), priority: pr.value });
+      cancel.onclick = ()=> render();
+      row.append(save,cancel);
+      card.append(row);
+    }
+  }
+
+  async function updateTask(id, data){
+    if (!isAdmin) return alert('Solo el admin puede modificar.');
+    await tasksCol.doc(id).set(data, {merge:true});
+  }
+
+  // Suscripción en tiempo real (orden por creación)
+  tasksCol.orderBy('createdAt','asc').onSnapshot(()=> render());
+
+  async function render(){
+    clearColumns();
+    const snap = await tasksCol.orderBy('createdAt','asc').get();
+    snap.forEach(doc=>{
+      const t = doc.data();
+      if (t.status === 'archived'){
+        const li = el('li',{className:'archive-item'});
+        const head = el('div',{className:'archive-head'});
+        const left = el('div');
+        const title = el('div',{className:'title'}); title.textContent = t.title || '(Sin título)';
+        const meta = el('div',{className:'archive-meta'});
+        const comp = t.completionDate ? t.completionDate + ' • ' : '';
+        meta.textContent = `${comp}${t.priority ? 'Prioridad: '+t.priority : ''}`;
+        const tags = el('div',{className:'tags'});
+        if (t.encargado){ const tg = el('span',{className:'tag'}); tg.textContent = `Encargado: ${t.encargado}`; tags.appendChild(tg); }
+        left.append(title, meta, tags);
+        head.appendChild(left);
+        if (isAdmin){
+          const del = el('button',{className:'btn-delete', text:'Eliminar'});
+          del.onclick = ()=> tasksCol.doc(doc.id).delete();
+          head.appendChild(del);
+        }
+        const det = el('div',{className:'details'}); det.textContent = t.details || '';
+        li.append(head, det);
+        archiveList.appendChild(li);
+      } else {
+        renderTask(doc.id, t);
+      }
+    });
+  }
+
+  // Primera carga
+  render();
+  </script>
+
+
+
+  <!--
+  === 4) REGLAS DE SEGURIDAD FIRESTORE (consola -> Firestore -> Rules) ===
+
+  rules_version = '2';
+  service cloud.firestore {
+    match /databases/{database}/documents {
+      match /tasks/{id} {
+        // Lectura pública
+        allow read: if true;
+        // Solo el admin (por correo) puede escribir
+        allow create, update, delete: if request.auth != null && request.auth.token.email == "admin@tu-dominio.com";
+      }
+    }
+  }
+
+  Nota: Cambia el correo por el de tu admin. Public read = cualquiera puede ver, incluidos usuarios no autenticados.
+  Para forzar que solo ~20 usuarios vean el tablero, puedes:
+   - Mantener read público pero compartir la URL solo con tu equipo, o
+   - Cambiar "allow read: if true" por una lista blanca de correos y obligar a iniciar sesión para leer.
+  Ejemplo lista blanca:
+    allow read: if request.auth != null && (
+      request.auth.token.email in [
+        "admin@tu-dominio.com",
+        "user1@empresa.com",
+        "user2@empresa.com"
+      ]
+    );
+  y eliminar el campo read: if true.
+  -->
+</body>
+</html>
